@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Media & Storage Permissions -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+
+    <!-- Camera & Audio Recording -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:glEsVersion="0x00030000" android:required="true" />
+
+    <!-- Network & Device -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+
+    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+    </queries>
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:hardwareAccelerated="true"
+        android:largeHeap="true"
+        android:theme="@style/Theme.Clone">
+
+        <!-- Main Dashboard & Launcher Activity -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Clone">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="capcut" />
+            </intent-filter>
+        </activity>
+
+        <!-- Media Selection / Gallery Activity (com.vega.gallery.activity.MediaSelectActivity) -->
+        <activity
+            android:name=".gallery.MediaSelectActivity"
+            android:exported="true"
+            android:label="Select Media"
+            android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.GET_CONTENT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+
+        <!-- Video Editor Workspace Activity (com.vega.edit.EditActivity) -->
+        <activity
+            android:name=".edit.EditActivity"
+            android:exported="true"
+            android:label="Video Editor"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustNothing">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+
+        <!-- Export & Share Activity (com.vega.export.edit.view.ExportActivity) -->
+        <activity
+            android:name=".export.ExportActivity"
+            android:exported="false"
+            android:label="Export Video" />
+
+        <!-- Drafts Manager Activity (com.vega.localdraft.SelectDraftActivity) -->
+        <activity
+            android:name=".localdraft.SelectDraftActivity"
+            android:exported="false"
+            android:label="Projects &amp; Drafts" />
+
+        <!-- Camera & Video Capture Activity (com.vega.edit.videocapture.VideoCaptureEditActivity) -->
+        <activity
+            android:name=".edit.videocapture.VideoCaptureEditActivity"
+            android:exported="false"
+            android:label="Camera Capture" />
+
+        <!-- User Profile & Social/Templates Activity (com.vega.feedx.homepage.UserActivity) -->
+        <activity
+            android:name=".profile.UserActivity"
+            android:exported="false"
+            android:label="User Profile" />
+
+        <!-- Aliases for compatibility with manifest structure -->
+        <activity-alias
+            android:name="com.vega.main.MainActivity"
+            android:targetActivity=".MainActivity"
+            android:exported="true" />
+
+        <activity-alias
+            android:name="com.vega.edit.EditActivity"
+            android:targetActivity=".edit.EditActivity"
+            android:exported="true" />
+
+        <activity-alias
+            android:name="com.vega.gallery.activity.MediaSelectActivity"
+            android:targetActivity=".gallery.MediaSelectActivity"
+            android:exported="true" />
+
+        <activity-alias
+            android:name="com.vega.export.edit.view.ExportActivity"
+            android:targetActivity=".export.ExportActivity"
+            android:exported="true" />
+
+        <activity-alias
+            android:name="com.vega.localdraft.SelectDraftActivity"
+            android:targetActivity=".localdraft.SelectDraftActivity"
+            android:exported="true" />
+
+        <activity-alias
+            android:name="com.vega.feedx.homepage.UserActivity"
+            android:targetActivity=".profile.UserActivity"
+            android:exported="true" />
+
+    </application>
+
+</manifest>
