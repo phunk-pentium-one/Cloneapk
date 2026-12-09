@@ -233,51 +233,6 @@ fun HomeScreen(
                 }
             }
 
-            // Section Header: Draft Projects
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Proyek & Draf",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp
-                    )
-                    TextButton(onClick = { }) {
-                        Text("Lihat Semua (${uiState.draftProjects.size})")
-                    }
-                }
-            }
-
-            // Drafts List
-            if (uiState.draftProjects.isEmpty()) {
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(32.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Belum ada draf. Mulai proyek baru!",
-                            color = Color.Gray,
-                            fontSize = 14.sp
-                        )
-                    }
-                }
-            } else {
-                items(uiState.draftProjects) { project ->
-                    DraftProjectCard(
-                        project = project,
-                        onClick = { onOpenProjectClick(project.id) },
-                        onDelete = { viewModel.deleteProject(project.id) },
-                        onDuplicate = { viewModel.duplicateProject(project) }
-                    )
-                }
-            }
-
             item {
                 Spacer(modifier = Modifier.height(16.dp))
             }
