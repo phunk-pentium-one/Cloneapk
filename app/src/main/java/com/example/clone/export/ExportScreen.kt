@@ -1,7 +1,7 @@
 package com.example.clone.export
 
+import android.content.Intent
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -13,10 +13,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.clone.model.ExportBitrate
 import com.example.clone.model.ExportFps
 import com.example.clone.model.ExportResolution
 
@@ -29,6 +31,7 @@ fun ExportScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val animatedProgress by animateFloatAsState(targetValue = uiState.progress, label = "ExportProgress")
+    val context = LocalContext.current
 
     Scaffold(
         topBar = {
@@ -64,7 +67,7 @@ fun ExportScreen(
 
                     // Resolution Chips
                     Column {
-                        Text(text = "Resolusi", fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                        Text(text = "Resolusi Video", fontWeight = FontWeight.Medium, fontSize = 14.sp)
                         Spacer(modifier = Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ExportResolution.entries.forEach { res ->
@@ -92,6 +95,21 @@ fun ExportScreen(
                         }
                     }
 
+                    // Bitrate Chips
+                    Column {
+                        Text(text = "Kualitas Bitrate", fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ExportBitrate.entries.forEach { bitrate ->
+                                FilterChip(
+                                    selected = uiState.config.bitrate == bitrate,
+                                    onClick = { viewModel.updateBitrate(bitrate) },
+                                    label = { Text(bitrate.label) }
+                                )
+                            }
+                        }
+                    }
+
                     // Estimated File Size Card
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -106,7 +124,7 @@ fun ExportScreen(
                         ) {
                             Text(text = "Perkiraan Ukuran File:", fontSize = 14.sp)
                             Text(
-                                text = "± ${uiState.config.estimatedSizeMb} MB",
+                                text = "± ${"%.1f".format(uiState.config.estimatedSizeMb)} MB",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp,
                                 color = MaterialTheme.colorScheme.primary
@@ -122,7 +140,7 @@ fun ExportScreen(
                         .height(52.dp),
                     shape = RoundedCornerShape(26.dp)
                 ) {
-                    Text("Mulai Ekspor", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("Mulai Ekspor Video", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
             } else if (uiState.isExporting) {
                 // Rendering Progress Mode
@@ -134,24 +152,32 @@ fun ExportScreen(
                     Box(contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(
                             progress = { animatedProgress },
-                            modifier = Modifier.size(160.dp),
-                            strokeWidth = 10.dp,
+                            modifier = Modifier.size(170.dp),
+                            strokeWidth = 12.dp,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
                                 text = "${(animatedProgress * 100).toInt()}%",
-                                fontSize = 32.sp,
+                                fontSize = 36.sp,
                                 fontWeight = FontWeight.Bold
                             )
+                            Spacer(modifier = Modifier.height(4.dp))
                             Text(text = "Mengekspor...", fontSize = 12.sp, color = Color.Gray)
                         }
                     }
 
                     Spacer(modifier = Modifier.height(32.dp))
                     Text(
+                        text = uiState.statusText,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
                         text = "Jangan tutup aplikasi atau matikan layar",
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         color = Color.Gray
                     )
                 }
@@ -186,7 +212,15 @@ fun ExportScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
-                        OutlinedButton(onClick = { }) {
+                        OutlinedButton(
+                            onClick = {
+                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "video/*"
+                                    putExtra(Intent.EXTRA_SUBJECT, "Video Dari CapCut Clone")
+                                }
+                                context.startActivity(Intent.createChooser(shareIntent, "Bagikan Video Ke"))
+                            }
+                        ) {
                             Icon(Icons.Default.Share, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Bagikan")

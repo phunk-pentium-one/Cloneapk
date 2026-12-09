@@ -16,7 +16,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -35,6 +34,53 @@ fun HomeScreen(
     viewModel: HomeViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    var activeToolDialog by remember { mutableStateOf<String?>(null) }
+
+    if (activeToolDialog != null) {
+        AlertDialog(
+            onDismissRequest = { activeToolDialog = null },
+            title = {
+                Text(
+                    text = when (activeToolDialog) {
+                        "retouch" -> "Alat Retouch & Wajah AI"
+                        "remove_bg" -> "Hapus Latar Belakang OTOMATIS"
+                        "autocut" -> "AutoCut Templat Cepat"
+                        "captions" -> "Generator Subtitle Otomatis"
+                        "ai_effects" -> "Efek Gambar & Video AI"
+                        else -> "Alat Cepat Video Editor"
+                    },
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = when (activeToolDialog) {
+                        "retouch" -> "Pilih video/foto untuk melakukan penghalusan kulit, slimming wajah, dan penyesuaian estetika otomatis."
+                        "remove_bg" -> "Fitur cutout otomatis berbasis AI untuk menghapus latar belakang tanpa butuh Chroma Key hijau."
+                        "autocut" -> "Pilih Klip Anda, AI akan membuat video menarik dengan musik & transisi secara otomatis!"
+                        "captions" -> "Deteksi ucapan suara dalam video dan hasilkan teks subtitle otomatis secara akurat."
+                        "ai_effects" -> "Terapkan efek visual AI seperti Anime 3D, Zoom Dinamis, dan Gaya Seni Lukis."
+                        else -> "Buka media untuk menerapkan fitur ini pada proyek Anda."
+                    }
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        activeToolDialog = null
+                        onNewProjectClick()
+                    }
+                ) {
+                    Text("Pilih Media")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { activeToolDialog = null }) {
+                    Text("Tutup")
+                }
+            }
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -164,7 +210,7 @@ fun HomeScreen(
             // Quick Tools Bar
             item {
                 Text(
-                    text = "Alat Cepat",
+                    text = "Alat Cepat AI & Editor",
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 16.sp
                 )
@@ -173,7 +219,16 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(uiState.quickTools) { tool ->
-                        QuickToolItem(tool = tool, onClick = { onOpenToolsClick(tool.route) })
+                        QuickToolItem(
+                            tool = tool,
+                            onClick = {
+                                if (tool.route == "camera") {
+                                    onOpenToolsClick("camera")
+                                } else {
+                                    activeToolDialog = tool.route
+                                }
+                            }
+                        )
                     }
                 }
             }

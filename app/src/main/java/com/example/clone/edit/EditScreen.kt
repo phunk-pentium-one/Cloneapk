@@ -21,10 +21,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.clone.model.ColorAdjustments
+import com.example.clone.model.FilterPreset
 import com.example.clone.model.TrackType
 
 data class EditorTool(
-    val id: String,
+    val id: BottomSheetType,
     val title: String,
     val icon: ImageVector
 )
@@ -39,28 +41,52 @@ fun EditScreen(
     val uiState by viewModel.uiState.collectAsState()
     var showTextDialog by remember { mutableStateOf(false) }
     var textInput by remember { mutableStateOf("") }
+    var selectedTextColor by remember { mutableStateOf("#FFFFFF") }
 
     val tools = listOf(
-        EditorTool("split", "Bagi", Icons.Default.ContentCut),
-        EditorTool("speed", "Kecepatan", Icons.Default.Speed),
-        EditorTool("volume", "Volume", Icons.Default.VolumeUp),
-        EditorTool("filter", "Filter", Icons.Default.ColorLens),
-        EditorTool("text", "Teks", Icons.Default.TextFields),
-        EditorTool("ratio", "Rasio", Icons.Default.AspectRatio),
-        EditorTool("delete", "Hapus", Icons.Default.Delete)
+        EditorTool(BottomSheetType.SPLIT, "Bagi", Icons.Default.ContentCut),
+        EditorTool(BottomSheetType.SPEED, "Kecepatan", Icons.Default.Speed),
+        EditorTool(BottomSheetType.VOLUME, "Volume", Icons.Default.VolumeUp),
+        EditorTool(BottomSheetType.FILTERS, "Filter", Icons.Default.ColorLens),
+        EditorTool(BottomSheetType.ADJUSTMENTS, "Penyesuaian", Icons.Default.Tune),
+        EditorTool(BottomSheetType.TEXT_EDITOR, "Teks", Icons.Default.TextFields),
+        EditorTool(BottomSheetType.AUDIO_PICKER, "Musik", Icons.Default.MusicNote),
+        EditorTool(BottomSheetType.CANVAS_RATIO, "Rasio", Icons.Default.AspectRatio),
+        EditorTool(BottomSheetType.EFFECTS, "Hapus", Icons.Default.Delete)
     )
 
+    // Text Editor Dialog
     if (showTextDialog) {
         AlertDialog(
             onDismissRequest = { showTextDialog = false },
-            title = { Text("Tambah Teks") },
+            title = { Text("Tambah Teks Overlay", fontWeight = FontWeight.Bold) },
             text = {
-                OutlinedTextField(
-                    value = textInput,
-                    onValueChange = { textInput = it },
-                    label = { Text("Tulis teks di sini...") },
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(
+                        value = textInput,
+                        onValueChange = { textInput = it },
+                        label = { Text("Tulis teks di sini...") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Text("Warna Teks:", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("#FFFFFF", "#FF0000", "#00FF00", "#0000FF", "#FFFF00", "#FF00FF").forEach { hex ->
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(android.graphics.Color.parseColor(hex)))
+                                    .border(
+                                        width = if (selectedTextColor == hex) 2.dp else 0.dp,
+                                        color = if (selectedTextColor == hex) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                        shape = CircleShape
+                                    )
+                                    .clickable { selectedTextColor = hex }
+                            )
+                        }
+                    }
+                }
             },
             confirmButton = {
                 Button(
@@ -72,7 +98,7 @@ fun EditScreen(
                         showTextDialog = false
                     }
                 ) {
-                    Text("Tambah")
+                    Text("Tambah Teks")
                 }
             },
             dismissButton = {
@@ -92,16 +118,21 @@ fun EditScreen(
                             shape = RoundedCornerShape(6.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier.clickable {
-                                val nextRatio = if (uiState.activeAspectRatio == "9:16") "16:9" else "9:16"
-                                viewModel.changeAspectRatio(nextRatio)
+                                viewModel.openBottomSheet(BottomSheetType.CANVAS_RATIO)
                             }
                         ) {
-                            Text(
-                                text = uiState.activeAspectRatio,
+                            Row(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.AspectRatio, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = uiState.project.aspectRatio,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 },
@@ -111,10 +142,16 @@ fun EditScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { }, enabled = uiState.canUndo) {
+                    IconButton(
+                        onClick = { viewModel.undo() },
+                        enabled = uiState.canUndo
+                    ) {
                         Icon(Icons.Default.Undo, contentDescription = "Undo")
                     }
-                    IconButton(onClick = { }, enabled = uiState.canRedo) {
+                    IconButton(
+                        onClick = { viewModel.redo() },
+                        enabled = uiState.canRedo
+                    ) {
                         Icon(Icons.Default.Redo, contentDescription = "Redo")
                     }
                     Button(
@@ -143,14 +180,12 @@ fun EditScreen(
                 contentAlignment = Alignment.Center
             ) {
                 // Aspect Ratio Container Frame
-                val frameModifier = if (uiState.activeAspectRatio == "9:16") {
-                    Modifier
-                        .fillMaxHeight(0.9f)
-                        .aspectRatio(9f / 16f)
-                } else {
-                    Modifier
-                        .fillMaxWidth(0.9f)
-                        .aspectRatio(16f / 9f)
+                val frameModifier = when (uiState.project.aspectRatio) {
+                    "9:16" -> Modifier.fillMaxHeight(0.9f).aspectRatio(9f / 16f)
+                    "16:9" -> Modifier.fillMaxWidth(0.9f).aspectRatio(16f / 9f)
+                    "1:1" -> Modifier.fillMaxHeight(0.7f).aspectRatio(1f)
+                    "4:5" -> Modifier.fillMaxHeight(0.8f).aspectRatio(4f / 5f)
+                    else -> Modifier.fillMaxWidth(0.9f).aspectRatio(2.35f)
                 }
 
                 Box(
@@ -228,12 +263,26 @@ fun EditScreen(
                                 .padding(vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = track.title,
-                                color = Color.Gray,
-                                fontSize = 11.sp,
-                                modifier = Modifier.width(80.dp)
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .width(90.dp)
+                                    .clickable { viewModel.toggleTrackMute(track.trackId) },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = if (track.isMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+                                    contentDescription = null,
+                                    tint = if (track.isMuted) Color.Red else Color.Gray,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = track.title,
+                                    color = if (track.isMuted) Color.Red else Color.Gray,
+                                    fontSize = 10.sp,
+                                    maxLines = 1
+                                )
+                            }
 
                             Box(
                                 modifier = Modifier
@@ -297,6 +346,103 @@ fun EditScreen(
                 )
             }
 
+            // Contextual Tool Settings Bottom Sheet / Bar
+            if (uiState.activeBottomSheet != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = when (uiState.activeBottomSheet) {
+                                    BottomSheetType.SPEED -> "Atur Kecepatan Clip"
+                                    BottomSheetType.VOLUME -> "Atur Volume Audio"
+                                    BottomSheetType.FILTERS -> "Pilih Filter Color Preset"
+                                    BottomSheetType.ADJUSTMENTS -> "Penyesuaian Warna"
+                                    BottomSheetType.CANVAS_RATIO -> "Rasio Aspek Kanvas"
+                                    BottomSheetType.AUDIO_PICKER -> "Tambah Musik & Efek Suara"
+                                    else -> "Pengaturan Alat"
+                                },
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                            IconButton(onClick = { viewModel.openBottomSheet(null) }) {
+                                Icon(Icons.Default.Close, contentDescription = "Tutup")
+                            }
+                        }
+
+                        when (uiState.activeBottomSheet) {
+                            BottomSheetType.SPEED -> {
+                                var speedVal by remember { mutableStateOf(1.0f) }
+                                Text("Kecepatan: ${"%.1f".format(speedVal)}x", fontSize = 12.sp)
+                                Slider(
+                                    value = speedVal,
+                                    onValueChange = {
+                                        speedVal = it
+                                        viewModel.updateSelectedClipSpeed(it)
+                                    },
+                                    valueRange = 0.1f..5.0f
+                                )
+                            }
+                            BottomSheetType.VOLUME -> {
+                                var volVal by remember { mutableStateOf(1.0f) }
+                                Text("Volume: ${(volVal * 100).toInt()}%", fontSize = 12.sp)
+                                Slider(
+                                    value = volVal,
+                                    onValueChange = {
+                                        volVal = it
+                                        viewModel.updateSelectedClipVolume(it)
+                                    },
+                                    valueRange = 0f..2f
+                                )
+                            }
+                            BottomSheetType.FILTERS -> {
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(viewModel.availableFilters) { filter ->
+                                        FilterChip(
+                                            selected = false,
+                                            onClick = { viewModel.applyFilterToSelectedClip(filter) },
+                                            label = { Text(filter.name) }
+                                        )
+                                    }
+                                }
+                            }
+                            BottomSheetType.CANVAS_RATIO -> {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf("9:16", "16:9", "1:1", "4:5", "2.35:1").forEach { ratio ->
+                                        FilterChip(
+                                            selected = uiState.project.aspectRatio == ratio,
+                                            onClick = { viewModel.changeAspectRatio(ratio) },
+                                            label = { Text(ratio) }
+                                        )
+                                    }
+                                }
+                            }
+                            BottomSheetType.AUDIO_PICKER -> {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    listOf("Pop Energy Beat.mp3", "LoFi Chill Vibe.mp3", "Aesthetic Acoustic.mp3").forEach { music ->
+                                        OutlinedButton(
+                                            onClick = { viewModel.addAudioTrack(music) },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Icon(Icons.Default.MusicNote, contentDescription = null)
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(music)
+                                        }
+                                    }
+                                }
+                            }
+                            else -> {}
+                        }
+                    }
+                }
+            }
+
             // Bottom Tools Toolbar
             Surface(
                 color = MaterialTheme.colorScheme.surface,
@@ -313,13 +459,10 @@ fun EditScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier.clickable {
                                 when (tool.id) {
-                                    "split" -> viewModel.splitSelectedClip()
-                                    "delete" -> viewModel.deleteSelectedClip()
-                                    "text" -> showTextDialog = true
-                                    "ratio" -> {
-                                        val next = if (uiState.activeAspectRatio == "9:16") "16:9" else "9:16"
-                                        viewModel.changeAspectRatio(next)
-                                    }
+                                    BottomSheetType.SPLIT -> viewModel.splitSelectedClip()
+                                    BottomSheetType.EFFECTS -> viewModel.deleteSelectedClip()
+                                    BottomSheetType.TEXT_EDITOR -> showTextDialog = true
+                                    else -> viewModel.openBottomSheet(tool.id)
                                 }
                             }
                         ) {
