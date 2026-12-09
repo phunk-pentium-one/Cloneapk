@@ -36,15 +36,17 @@ data class TransitionPreset(
 
 data class TextStyle(
     val fontName: String = "Roboto",
-    val fontSizeSp: Int = 18,
+    val fontSizeSp: Int = 20,
     val textColorHex: String = "#FFFFFF",
     val backgroundColorHex: String? = null,
     val isBold: Boolean = true,
-    val animationType: String = "Fade In"
+    val animationType: String = "Fade In",
+    val positionX: Float = 0.5f,
+    val positionY: Float = 0.8f
 )
 
 data class CanvasBackground(
-    val type: String = "BLUR", // BLUR, SOLID_COLOR, PATTERN
+    val type: String = "SOLID_COLOR", // BLUR, SOLID_COLOR, PATTERN
     val colorHex: String = "#000000",
     val blurRadius: Int = 15
 )
@@ -56,7 +58,9 @@ data class MediaClip(
     val startTimeMs: Long = 0,
     val endTimeMs: Long = 5000,
     val durationMs: Long = 5000,
+    val originalDurationMs: Long = durationMs,
     val startOffsetMs: Long = 0,
+    val isImage: Boolean = false,
     val volume: Float = 1.0f,
     val speed: Float = 1.0f,
     val selectedFilter: FilterPreset = FilterPreset("none", "Normal"),
