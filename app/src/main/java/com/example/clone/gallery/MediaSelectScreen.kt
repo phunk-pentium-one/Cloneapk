@@ -3,6 +3,7 @@ package com.example.clone.gallery
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
@@ -33,7 +35,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.ImageLoader
 import coil.compose.AsyncImage
+import coil.decode.VideoFrameDecoder
 import com.example.clone.model.MediaItem
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -45,6 +49,32 @@ fun MediaSelectScreen(
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
+
+    val imageLoader = remember(context) {
+        ImageLoader.Builder(context)
+            .components {
+                add(VideoFrameDecoder.Factory())
+            }
+            .build()
+    }
+
+    // Native System Media Picker Launcher (Direct Fallback)
+    val systemPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            val item = MediaItem(
+                id = System.currentTimeMillis().toString(),
+                uri = uri.toString(),
+                name = "Video_Pilihan_${System.currentTimeMillis()}.mp4",
+                durationFormatted = "03:45",
+                durationMs = 225000L,
+                isVideo = true
+            )
+            SelectedMediaManager.selectedItems = listOf(item)
+            onImportClick(listOf(item))
+        }
+    }
 
     // Permissions launcher
     val permissionsToRequest = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -78,6 +108,15 @@ fun MediaSelectScreen(
                     }
                 },
                 actions = {
+                    IconButton(
+                        onClick = {
+                            systemPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                            )
+                        }
+                    ) {
+                        Icon(Icons.Default.PhotoLibrary, contentDescription = "Galeri Sistem")
+                    }
                     if (uiState.hasPermission) {
                         IconButton(onClick = { viewModel.scanDeviceMedia(context) }) {
                             Icon(Icons.Default.Refresh, contentDescription = "Muat Ulang")
@@ -116,7 +155,10 @@ fun MediaSelectScreen(
                         }
 
                         Button(
-                            onClick = { onImportClick(uiState.selectedMedia) },
+                            onClick = {
+                                SelectedMediaManager.selectedItems = uiState.selectedMedia
+                                onImportClick(uiState.selectedMedia)
+                            },
                             shape = RoundedCornerShape(20.dp)
                         ) {
                             Text("Impor (${uiState.selectedMedia.size})")
@@ -185,26 +227,52 @@ fun MediaSelectScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Izinkan Akses Galeri", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        OutlinedButton(
+                            onClick = {
+                                systemPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                                )
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp),
+                            shape = RoundedCornerShape(25.dp)
+                        ) {
+                            Icon(Icons.Default.PhotoLibrary, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Pilih via Galeri Sistem", fontSize = 15.sp)
+                        }
                     }
                 }
             } else {
                 // Tab Selector (Video, Foto, Semua)
-                TabRow(selectedTabIndex = uiState.currentTab) {
-                    Tab(
-                        selected = uiState.currentTab == 0,
-                        onClick = { viewModel.selectTab(0) },
-                        text = { Text("Video") }
-                    )
-                    Tab(
-                        selected = uiState.currentTab == 1,
-                        onClick = { viewModel.selectTab(1) },
-                        text = { Text("Foto") }
-                    )
-                    Tab(
-                        selected = uiState.currentTab == 2,
-                        onClick = { viewModel.selectTab(2) },
-                        text = { Text("Semua") }
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TabRow(
+                        selectedTabIndex = uiState.currentTab,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Tab(
+                            selected = uiState.currentTab == 0,
+                            onClick = { viewModel.selectTab(0) },
+                            text = { Text("Video") }
+                        )
+                        Tab(
+                            selected = uiState.currentTab == 1,
+                            onClick = { viewModel.selectTab(1) },
+                            text = { Text("Foto") }
+                        )
+                        Tab(
+                            selected = uiState.currentTab == 2,
+                            onClick = { viewModel.selectTab(2) },
+                            text = { Text("Semua") }
+                        )
+                    }
                 }
 
                 if (uiState.isLoading) {
@@ -227,12 +295,26 @@ fun MediaSelectScreen(
                             .padding(32.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "Tidak ada file media ditemukan di galeri HP Anda.",
-                            color = Color.Gray,
-                            fontSize = 14.sp,
-                            textAlign = TextAlign.Center
-                        )
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "Tidak ada file media ditemukan di galeri HP Anda.",
+                                color = Color.Gray,
+                                fontSize = 14.sp,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Button(
+                                onClick = {
+                                    systemPickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                                    )
+                                }
+                            ) {
+                                Icon(Icons.Default.PhotoLibrary, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Buka Galeri Sistem HP")
+                            }
+                        }
                     }
                 } else {
                     // Grid of Local Device Media Items
@@ -250,9 +332,12 @@ fun MediaSelectScreen(
 
                             LocalMediaGridCard(
                                 media = media,
+                                imageLoader = imageLoader,
                                 isSelected = isSelected,
                                 selectionIndex = selectionIndex,
-                                onClick = { viewModel.toggleMediaSelection(media) }
+                                onClick = {
+                                    viewModel.toggleMediaSelection(media)
+                                }
                             )
                         }
                     }
@@ -265,6 +350,7 @@ fun MediaSelectScreen(
 @Composable
 fun LocalMediaGridCard(
     media: MediaItem,
+    imageLoader: ImageLoader,
     isSelected: Boolean,
     selectionIndex: Int,
     onClick: () -> Unit
@@ -281,9 +367,10 @@ fun LocalMediaGridCard(
             )
             .clickable { onClick() }
     ) {
-        // Coil AsyncImage Thumbnail Loader from Local File URI
+        // Coil AsyncImage Thumbnail Loader with VideoFrameDecoder
         AsyncImage(
             model = media.uri,
+            imageLoader = imageLoader,
             contentDescription = media.name,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()

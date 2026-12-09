@@ -1,5 +1,8 @@
 package com.example.clone.edit
 
+import android.content.Intent
+import android.net.Uri
+import kotlin.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,19 +14,34 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.clone.model.ColorAdjustments
-import com.example.clone.model.FilterPreset
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import coil.ImageLoader
+import coil.compose.AsyncImage
+import coil.decode.VideoFrameDecoder
 import com.example.clone.model.TrackType
+import kotlinx.coroutines.delay
+import androidx.media3.common.MediaItem as Media3Item
 
 data class EditorTool(
     val id: BottomSheetType,
@@ -42,6 +60,17 @@ fun EditScreen(
     var showTextDialog by remember { mutableStateOf(false) }
     var textInput by remember { mutableStateOf("") }
     var selectedTextColor by remember { mutableStateOf("#FFFFFF") }
+
+    LaunchedEffect(Unit) {
+        viewModel.checkAndLoadImportedMedia()
+    }
+
+    val videoTrack = uiState.project.tracks.firstOrNull { it.type == TrackType.VIDEO }
+    val activeClip = videoTrack?.clips?.firstOrNull {
+        uiState.currentPositionMs >= it.startTimeMs && uiState.currentPositionMs <= it.endTimeMs
+    } ?: videoTrack?.clips?.firstOrNull()
+
+    val activeMediaUri = activeClip?.mediaUri
 
     val tools = listOf(
         EditorTool(BottomSheetType.SPLIT, "Bagi", Icons.Default.ContentCut),
@@ -191,38 +220,51 @@ fun EditScreen(
                 Box(
                     modifier = frameModifier
                         .background(Color.DarkGray)
-                        .border(1.dp, Color.Gray, RoundedCornerShape(4.dp)),
+                        .border(1.dp, Color.Gray, RoundedCornerShape(4.dp))
+                        .clickable { viewModel.togglePlayPause() },
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = Icons.Default.Movie,
-                            contentDescription = null,
-                            tint = Color.LightGray,
-                            modifier = Modifier.size(64.dp)
+                    // Real Media Player / Photo Renderer
+                    if (!activeMediaUri.isNullOrEmpty()) {
+                        VideoPlayerPreview(
+                            mediaUri = activeMediaUri,
+                            isPlaying = uiState.isPlaying,
+                            onPositionUpdate = { pos -> viewModel.seekTo(pos) },
+                            modifier = Modifier.fillMaxSize()
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = uiState.project.title,
-                            color = Color.White,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 14.sp
-                        )
+                    } else {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                imageVector = Icons.Default.Movie,
+                                contentDescription = null,
+                                tint = Color.LightGray,
+                                modifier = Modifier.size(64.dp)
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = uiState.project.title,
+                                color = Color.White,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 14.sp
+                            )
+                        }
                     }
 
-                    // Play / Pause Button Overlay
-                    FloatingActionButton(
-                        onClick = { viewModel.togglePlayPause() },
-                        shape = CircleShape,
-                        containerColor = Color.Black.copy(alpha = 0.6f),
-                        contentColor = Color.White,
-                        modifier = Modifier.size(52.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (uiState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = "Play/Pause",
-                            modifier = Modifier.size(32.dp)
-                        )
+                    // Play / Pause Button Overlay (Visible when paused)
+                    if (!uiState.isPlaying) {
+                        FloatingActionButton(
+                            onClick = { viewModel.togglePlayPause() },
+                            shape = CircleShape,
+                            containerColor = Color.Black.copy(alpha = 0.6f),
+                            contentColor = Color.White,
+                            modifier = Modifier.size(52.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PlayArrow,
+                                contentDescription = "Play/Pause",
+                                modifier = Modifier.size(32.dp)
+                            )
+                        }
                     }
                 }
 
@@ -336,12 +378,16 @@ fun EditScreen(
                     }
                 }
 
-                // Red Vertical Playhead Bar
+                // Red Vertical Playhead Bar (Calculated offset)
+                val playheadOffset = if (uiState.project.durationMs > 0) {
+                    ((uiState.currentPositionMs.toFloat() / uiState.project.durationMs.toFloat()) * 260).dp
+                } else 0.dp
+
                 Box(
                     modifier = Modifier
                         .fillMaxHeight()
+                        .padding(start = playheadOffset)
                         .width(2.dp)
-                        .align(Alignment.Center)
                         .background(Color.Red)
                 )
             }
@@ -476,6 +522,127 @@ fun EditScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+fun VideoPlayerPreview(
+    mediaUri: String,
+    isPlaying: Boolean,
+    onPositionUpdate: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    var hasPlaybackError by remember { mutableStateOf(false) }
+
+    val imageLoader = remember(context) {
+        ImageLoader.Builder(context)
+            .components {
+                add(VideoFrameDecoder.Factory())
+            }
+            .build()
+    }
+
+    if (mediaUri.endsWith(".jpg") || mediaUri.endsWith(".png") || mediaUri.endsWith(".jpeg") || mediaUri.contains("/image/")) {
+        AsyncImage(
+            model = mediaUri,
+            imageLoader = imageLoader,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = modifier
+        )
+    } else {
+        val parsedUri = remember(mediaUri) {
+            val uri = Uri.parse(mediaUri)
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (e: Exception) {
+                // Ignore if not a persistable document uri
+            }
+            uri
+        }
+
+        val exoPlayer = remember(mediaUri) {
+            ExoPlayer.Builder(context).build().apply {
+                val dataSourceFactory = DefaultDataSource.Factory(context)
+                val mediaSource = ProgressiveMediaSource.Factory(dataSourceFactory)
+                    .createMediaSource(Media3Item.fromUri(parsedUri))
+
+                setMediaSource(mediaSource)
+                prepare()
+                repeatMode = Player.REPEAT_MODE_ONE
+
+                addListener(object : Player.Listener {
+                    override fun onPlayerError(error: PlaybackException) {
+                        hasPlaybackError = true
+                    }
+                })
+            }
+        }
+
+        DisposableEffect(mediaUri) {
+            onDispose {
+                exoPlayer.release()
+            }
+        }
+
+        LaunchedEffect(isPlaying) {
+            exoPlayer.playWhenReady = isPlaying
+            if (isPlaying) {
+                exoPlayer.play()
+                while (isPlaying) {
+                    onPositionUpdate(exoPlayer.currentPosition)
+                    delay(200)
+                }
+            } else {
+                exoPlayer.pause()
+            }
+        }
+
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            if (hasPlaybackError) {
+                // Native VideoView Fallback
+                AndroidView(
+                    factory = { ctx ->
+                        android.widget.VideoView(ctx).apply {
+                            setVideoURI(parsedUri)
+                            setOnPreparedListener { mp ->
+                                mp.isLooping = true
+                                if (isPlaying) start()
+                            }
+                        }
+                    },
+                    update = { videoView ->
+                        if (isPlaying) {
+                            if (!videoView.isPlaying) videoView.start()
+                        } else {
+                            if (videoView.isPlaying) videoView.pause()
+                        }
+                        onPositionUpdate(videoView.currentPosition.toLong())
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                // Media3 ExoPlayer Primary
+                AndroidView(
+                    factory = { ctx ->
+                        PlayerView(ctx).apply {
+                            player = exoPlayer
+                            useController = false
+                            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        }
+                    },
+                    update = { view ->
+                        view.player = exoPlayer
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
             }
         }
     }

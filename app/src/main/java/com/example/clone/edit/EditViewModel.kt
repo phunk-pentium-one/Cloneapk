@@ -1,10 +1,12 @@
 package com.example.clone.edit
 
 import androidx.lifecycle.ViewModel
+import com.example.clone.gallery.SelectedMediaManager
 import com.example.clone.model.CanvasBackground
 import com.example.clone.model.ColorAdjustments
 import com.example.clone.model.FilterPreset
 import com.example.clone.model.MediaClip
+import com.example.clone.model.MediaItem
 import com.example.clone.model.MediaTrack
 import com.example.clone.model.TextStyle
 import com.example.clone.model.TrackType
@@ -70,6 +72,60 @@ class EditViewModel : ViewModel() {
     )
 
     init {
+        checkAndLoadImportedMedia()
+    }
+
+    fun checkAndLoadImportedMedia() {
+        val importedItems = SelectedMediaManager.selectedItems
+        if (importedItems.isNotEmpty()) {
+            importMediaItems(importedItems)
+            SelectedMediaManager.selectedItems = emptyList()
+        } else if (_uiState.value.project.tracks.firstOrNull { it.type == TrackType.VIDEO }?.clips.isNullOrEmpty()) {
+            loadDefaultDemoProject()
+        }
+    }
+
+    fun importMediaItems(mediaList: List<MediaItem>) {
+        var currentOffsetMs = 0L
+        val videoClips = mutableListOf<MediaClip>()
+
+        mediaList.forEach { item ->
+            val startMs = currentOffsetMs
+            val durMs = if (item.durationMs > 0) item.durationMs else 5000L
+            val endMs = startMs + durMs
+
+            videoClips.add(
+                MediaClip(
+                    name = item.name,
+                    mediaUri = item.uri,
+                    startTimeMs = startMs,
+                    endTimeMs = endMs,
+                    durationMs = durMs
+                )
+            )
+            currentOffsetMs = endMs
+        }
+
+        val projectDuration = if (currentOffsetMs > 0) currentOffsetMs else 15000L
+
+        val tracks = listOf(
+            MediaTrack(type = TrackType.VIDEO, title = "Trek Video Utama", clips = videoClips),
+            MediaTrack(type = TrackType.AUDIO, title = "Musik Latar", clips = emptyList()),
+            MediaTrack(type = TrackType.TEXT, title = "Teks & Subtitle", clips = emptyList())
+        )
+
+        _uiState.value = EditUiState(
+            project = VideoProject(
+                title = if (mediaList.isNotEmpty()) mediaList.first().name else "Proyek Impor Baru",
+                durationMs = projectDuration,
+                tracks = tracks
+            ),
+            selectedClipId = videoClips.firstOrNull()?.clipId,
+            currentPositionMs = 0L
+        )
+    }
+
+    private fun loadDefaultDemoProject() {
         val defaultClips = listOf(
             MediaClip(name = "Klip_Utama_01.mp4", mediaUri = "", startTimeMs = 0, endTimeMs = 6000, durationMs = 6000),
             MediaClip(name = "Klip_Utama_02.mp4", mediaUri = "", startTimeMs = 6000, endTimeMs = 12000, durationMs = 6000)
